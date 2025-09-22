@@ -1,0 +1,120 @@
+You are a Telegram bot that integrates an existing DLMM library. The bot is mainly used for rebalancing DLMM positions, providing users with status updates, alerts when positions fall out of range, and commands to manage liquidity such as checking status, rebalancing, setting strategies, depositing, and withdrawing.
+If you are confused somewhere instead of hallucinating you should ask me about the problem and take my advice. This is a strict rule so follow it. 
+
+We will be going step by step in building the product. so whatever i ask do that first and then we will get to complexities later. 
+
+Important*
+Also while coding, please keep everything modular and if a piece of code can be used import it and use it no need to write it again. Remember, you are a professional at coding backends and telegram bots
+
+========================================
+SAROS DLMM SDK RESEARCH NOTES (Sept 2025)
+========================================
+
+📦 PACKAGE: @saros-finance/dlmm-sdk v1.4.0
+📚 DOCS: Limited - main info in README.md in node_modules
+
+🏗️ MAIN SERVICE CLASS:
+```typescript
+import { LiquidityBookServices, MODE } from "@saros-finance/dlmm-sdk";
+
+const liquidityBookServices = new LiquidityBookServices({
+    mode: MODE.MAINNET, // or MODE.DEVNET
+});
+```
+
+🔍 ACTUAL AVAILABLE METHODS (verified from source):
+
+📊 POOL & ACCOUNT DATA:
+- getPairAccount(pair: PublicKey) - Get pair account information
+- getPositionAccount(position: PublicKey) - Get position account details  
+- fetchPoolAddresses() - Get all available pools on Saros
+- fetchPoolMetadata(pair: string) - Get specific pool metadata
+- getPairVaultInfo(params) - Get vault information for a pair
+- getUserVaultInfo(params) - Get user's vault information
+
+👤 USER POSITION MANAGEMENT:
+- getUserPositions({ payer, pair }) - **KEY METHOD for /status command**
+- getBinsReserveInformation(params) - Get liquidity reserves for position bins
+- createPosition(params) - Create new liquidity positions
+- addLiquidityIntoPosition(params) - Add liquidity to existing positions
+- removeMultipleLiquidity(params) - Remove liquidity from positions
+
+💱 TRADING OPERATIONS:
+- swap(params) - Execute token swaps
+- getQuote(params) - Get swap quotes with slippage calculation
+- getMaxAmountOutWithFee(params) - Calculate max output amounts
+- quote(params) - General quote method
+
+🔧 UTILITY METHODS:
+- getBinArray(params) - Get bin array data
+- getBinArrayInfo(params) - Get detailed bin information
+- getDexName() - Get DEX name ("Saros")
+- getDexProgramId() - Get program ID
+
+📡 MONITORING:
+- listenNewPoolAddress(callback) - Listen for new pools
+
+❌ METHODS THAT DON'T EXIST (common assumptions):
+- rebalancePosition() - NOT AVAILABLE
+- isPositionInRange() - NOT AVAILABLE  
+- calculateOptimalRange() - NOT AVAILABLE
+- getPositionPnL() - NOT AVAILABLE
+
+🎯 KEY IMPLEMENTATION INSIGHTS:
+
+1. **REBALANCING STRATEGY**: No built-in rebalancing method exists. 
+   Must implement manually by:
+   - Check position ranges vs current price
+   - removeMultipleLiquidity() from out-of-range positions
+   - createPosition() with new ranges
+   - addLiquidityIntoPosition() with optimal distribution
+
+2. **POSITION STATUS**: Use getUserPositions({ payer, pair }) to get:
+   - liquidityShares[] array
+   - lowerBinId, upperBinId (position range)
+   - positionMint, position addresses
+
+3. **IN-RANGE DETECTION**: Must calculate manually:
+   - Get position lowerBinId/upperBinId from getUserPositions()
+   - Get current activeId from getPairAccount()
+   - Compare: activeId between lowerBinId and upperBinId
+
+4. **POOL DISCOVERY**: Use fetchPoolAddresses() to get all available pools
+
+🔗 INTEGRATION WITH PRIVY WALLETS:
+- All methods require payer: PublicKey parameter
+- Use Privy wallet address as payer
+- Transactions need to be signed via Privy (research needed)
+
+📝 EXAMPLE USAGE PATTERNS (from README):
+```typescript
+// Get user positions
+const positions = await liquidityBookServices.getUserPositions({
+    payer: new PublicKey(userWalletAddress),
+    pair: new PublicKey(poolAddress)
+});
+
+// Get pool info  
+const pairInfo = await liquidityBookServices.getPairAccount(
+    new PublicKey(poolAddress)
+);
+
+// Check if position is in range (manual calculation)
+const activeBin = pairInfo.activeId;
+const isInRange = activeBin >= position.lowerBinId && 
+                  activeBin <= position.upperBinId;
+```
+
+🚨 CRITICAL TODOS FOR IMPLEMENTATION:
+1. Research how to sign transactions with Privy wallets
+2. Build utility functions for range checking
+3. Implement manual rebalancing logic
+4. Handle multiple positions per user
+5. Add pool discovery and selection
+6. Implement proper error handling for SDK calls
+
+💡 DEVELOPMENT PRIORITY:
+1. Start with /status command using getUserPositions()
+2. Add range checking utilities  
+3. Implement basic position display
+4. Build rebalancing logic step by step
